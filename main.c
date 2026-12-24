@@ -19,8 +19,8 @@ void fillRecord(record *rec, fileStat *fs, char name[]) {
   rec->fileSize = fs->st_size / 1000;
 }
 
-int searchDir(char *path, record *list, char **errList) {
-  int errCount = 0;
+int searchDir(char *path, record *list, char **errList, int *errCount) {
+  *errCount = 0;
   int found = 0;
   DIR *curr = opendir(path);
   if (curr == NULL)
@@ -37,12 +37,19 @@ int searchDir(char *path, record *list, char **errList) {
       list[found] = rec;
       found++;
     } else {
-      errList[errCount] = strdup(file->d_name);
-      errCount++;
+      errList[*errCount] = strdup(file->d_name);
+      (*errCount)++;
     }
   }
   closedir(curr);
   return found;
+}
+
+void freeErrList(char **errList, int count) {
+  for (int i = 0; i < count; i++) {
+    free(errList[i]);
+  }
+  free(errList);
 }
 
 int main(int argc, char *argv[]) {
@@ -50,7 +57,8 @@ int main(int argc, char *argv[]) {
   char path[] = ".";
   record *list = malloc(sizeof(record) * 128);
   char **errList = malloc(sizeof(char *) * 1024);
-  int numberOfFiles = searchDir(path, list, errList);
+  int errCount = 0;
+  int numberOfFiles = searchDir(path, list, errList, &errCount);
   printw("%d file(s) found\n", numberOfFiles);
   if (numberOfFiles > 0) {
     for (int i = 0; i < numberOfFiles; i++) {
@@ -58,6 +66,8 @@ int main(int argc, char *argv[]) {
     }
     refresh();
   }
+  free(list);
+  freeErrList(errList, errCount);
   getch();
   endwin();
 }
