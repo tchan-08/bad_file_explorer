@@ -10,6 +10,8 @@
 #define WIDTH 50
 #define HEIGHT 20
 
+#define ENTER_KEY 10
+
 typedef struct dirent dirent;
 typedef struct stat fileStat;
 typedef struct record {
@@ -22,8 +24,7 @@ void fillRecord(record *rec, fileStat *fs, char name[]) {
   rec->fileSize = fs->st_size / 1000;
 }
 
-int searchDir(char *path, record *list, char **errList, int *errCount) {
-  *errCount = 0;
+int searchDir(char *path, record *list) {
   int found = 0;
   DIR *curr = opendir(path);
   if (curr == NULL)
@@ -39,35 +40,77 @@ int searchDir(char *path, record *list, char **errList, int *errCount) {
       fillRecord(&rec, &fs, file->d_name);
       list[found] = rec;
       found++;
-    } else {
-      errList[*errCount] = strdup(file->d_name);
-      (*errCount)++;
     }
   }
   closedir(curr);
   return found;
 }
 
-void freeErrList(char **errList, int count) {
-  for (int i = 0; i < count; i++) {
-    free(errList[i]);
+int clamp(int lb, int x, int ub) {
+  if (x < lb) {
+    x = lb;
+  } else if (x > ub) {
+    x = ub;
   }
-  free(errList);
+  return x;
 }
 
-void displayFiles(WINDOW *win, record *list, int n, int highlighted) {
+void displayMenu(WINDOW *win, record *list, int n, int highlighted, char *path) {
   box(win, '#', '=');
   int width, height;
-  int recordY = 2;
+  int recordY = 8;
   getmaxyx(win, width, height);
-  mvwprintw(win, 1, width / 2, "%d files detected", n);
+  mvwprintw(win, 2, width / 2, "Searching: %s", path);
+  mvwprintw(win, 4, width / 2, "%d files detected", clamp(0, n, n));
   if (n > 0) {
     for (int i = 0; i < n; i++) {
-      mvwprintw(win, recordY, width / 2, "Name: %-10.10s | Size: %6zuKB",
-                list[i].name, list[i].fileSize);
+      if (i == highlighted - 1) {
+        wattron(win, A_REVERSE);
+        mvwprintw(win, recordY, width / 2, "Name: %-10.10s | Size: %6zuKB",
+                  list[i].name, list[i].fileSize);
+        wattroff(win, A_REVERSE);
+      } else {
+           mvwprintw(win, recordY, width / 2, "Name: %-10.10s | Size: %6zuKB",
+              list[i].name, list[i].fileSize); 
+      }
       recordY++;
     }
-    wrefresh(win);
+  }
+  wrefresh(win);
+}
+
+void menu(WINDOW *win, record *list, char *path) {
+  int highlighted = 1;
+  int n = searchDir(path, list);
+  displayMenu(win, list, n, highlighted, path);
+  int curr = 0;
+  bool selecting = true;
+  while (selecting) {
+    curr = wgetch(win);
+    switch (curr) {
+    case KEY_F(1):
+      mvwprintw(win, 2, 2, "Searching: %-34s", "");
+      echo();
+      curs_set(1);
+      mvwgetnstr(win, 2, 13, path, 127);
+      n = searchDir(path, list);
+      highlighted = 1;
+      noecho();
+      curs_set(0);
+      break;
+    case KEY_UP:
+      if (highlighted > 1)
+        highlighted--;
+      break;
+    case KEY_DOWN:
+      if (highlighted < n)
+        highlighted++;
+      break;
+    case ENTER_KEY:
+      selecting = false;
+      break;
+    }
+    displayMenu(win, list, n, highlighted, path);
   }
 }
 
@@ -84,17 +127,17 @@ int main(int argc, char *argv[]) {
   noecho();
   WINDOW *win;
   win = newwin(HEIGHT, WIDTH, 0, 0);
-  int highlighted = 1;
-  char path[] = ".";
+  keypad(win, TRUE);
+  curs_set(0);
+  char *path = malloc(sizeof(char) * 128);
+  memset(path, 0, 128);
   record *list = malloc(sizeof(record) * 128);
-  char **errList = malloc(sizeof(char *) * 1024);
   int errCount = 0;
-  int numberOfFiles = searchDir(path, list, errList, &errCount);
-  displayFiles(win, list, numberOfFiles, highlighted);
+  menu(win, list, path);
   free(list);
-  freeErrList(errList, errCount);
-  wgetch(win);
+  free(path);
   destroyWin(win);
   endwin();
+  clear();
 }
 
