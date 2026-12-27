@@ -1,9 +1,12 @@
 COMPILER = gcc
-FLAGS = -Wall -Wextra
+FLAGS = -Wall -Wextra -g
 LIBRARIES = -lncurses
 
 main: main.o
-	$(CC) $(FLAGS) -o $@ $^ $(LIBRARIES)
+	$(COMPILER) $(FLAGS) -o $@ $^ $(LIBRARIES)
+
+main.o: main.c
+	$(COMPILER) $(FLAGS) -c main.c
 
 clean:
 	rm -f main.o main

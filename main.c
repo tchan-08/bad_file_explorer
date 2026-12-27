@@ -10,10 +10,14 @@
 #define WIDTH 50
 #define HEIGHT 20
 
+#define RECORD_LIST_START_ROW 4
+#define RECORDS_PER_PAGE 12
+
 #define ENTER_KEY 10
 
 typedef struct dirent dirent;
 typedef struct stat fileStat;
+
 typedef struct record {
   char name[256];
   size_t fileSize;
@@ -55,15 +59,17 @@ int clamp(int lb, int x, int ub) {
   return x;
 }
 
-void displayMenu(WINDOW *win, record *list, int n, int highlighted, char *path) {
+void displayMenu(WINDOW *win, record *list, int n, int highlighted, char *path,
+                 int currFirstRec, int page) {
   box(win, '#', '=');
   int width, height;
-  int recordY = 8;
+  int recordY = 4;
   getmaxyx(win, width, height);
-  mvwprintw(win, 2, width / 2, "Searching: %s", path);
-  mvwprintw(win, 4, width / 2, "%d files detected", clamp(0, n, n));
   if (n > 0) {
-    for (int i = 0; i < n; i++) {
+    mvwprintw(win, 2, width / 4, "Page %d", page + 1);
+    mvwprintw(win, RECORD_LIST_START_ROW, width / 2, "%d files detected",
+              clamp(0, n, n));
+    for (int i = currFirstRec; i < n && i < currFirstRec + RECORDS_PER_PAGE; i++) {
       if (i == highlighted - 1) {
         wattron(win, A_REVERSE);
         mvwprintw(win, recordY, width / 2, "Name: %-10.10s | Size: %6zuKB",
@@ -71,18 +77,22 @@ void displayMenu(WINDOW *win, record *list, int n, int highlighted, char *path) 
         wattroff(win, A_REVERSE);
       } else {
            mvwprintw(win, recordY, width / 2, "Name: %-10.10s | Size: %6zuKB",
-              list[i].name, list[i].fileSize); 
+              list[i].name, list[i].fileSize);
       }
       recordY++;
     }
+  } else {
+    mvwprintw(win, 2, width / 2, "Searching (F1): %s", path);
   }
   wrefresh(win);
 }
 
 void menu(WINDOW *win, record *list, char *path) {
-  int highlighted = 1;
+  int highlighted = 0;
   int n = searchDir(path, list);
-  displayMenu(win, list, n, highlighted, path);
+  int currFirstRec = 0;
+  int page = 0;
+  displayMenu(win, list, n, highlighted, path, currFirstRec, page);
   int curr = 0;
   bool selecting = true;
   while (selecting) {
@@ -94,23 +104,35 @@ void menu(WINDOW *win, record *list, char *path) {
       curs_set(1);
       mvwgetnstr(win, 2, 13, path, 127);
       n = searchDir(path, list);
+      currFirstRec = 0;
       highlighted = 1;
       noecho();
       curs_set(0);
       break;
     case KEY_UP:
-      if (highlighted > 1)
+      if (highlighted > 1) {
+        if (highlighted <= currFirstRec + 1) {
+          currFirstRec -= RECORDS_PER_PAGE;
+          page--;
+        }
         highlighted--;
+      }
       break;
     case KEY_DOWN:
-      if (highlighted < n)
+      if (highlighted < n) {
+        if (highlighted >= currFirstRec + RECORDS_PER_PAGE) {
+          currFirstRec += RECORDS_PER_PAGE;
+          page++;
+        }
         highlighted++;
+      }
       break;
     case ENTER_KEY:
       selecting = false;
       break;
     }
-    displayMenu(win, list, n, highlighted, path);
+    werase(win);
+    displayMenu(win, list, n, highlighted, path, currFirstRec, page);
   }
 }
 
