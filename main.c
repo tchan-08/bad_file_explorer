@@ -63,10 +63,14 @@ void displayMenu(WINDOW *win, record *list, int n, int highlighted, char *path,
                  int currFirstRec, int page) {
   box(win, '#', '=');
   int width, height;
-  int recordY = 4;
+  int recordY = 5;
   getmaxyx(win, width, height);
   if (n > 0) {
-    mvwprintw(win, 2, width / 4, "Page %d", page + 1);
+    wattron(win, A_REVERSE);
+    mvwprintw(win, 1, width / 4, "F1 to search");
+    wattroff(win, A_REVERSE);
+    mvwprintw(win, 3, (width / 4) * 3, "Current directory: %s", path);
+    mvwprintw(win, 3, width / 4, "Page %d", page + 1);
     mvwprintw(win, RECORD_LIST_START_ROW, width / 2, "%d files detected",
               clamp(0, n, n));
     for (int i = currFirstRec; i < n && i < currFirstRec + RECORDS_PER_PAGE; i++) {
@@ -82,7 +86,7 @@ void displayMenu(WINDOW *win, record *list, int n, int highlighted, char *path,
       recordY++;
     }
   } else {
-    mvwprintw(win, 2, width / 2, "Searching (F1): %s", path);
+    mvwprintw(win, 2, width / 2, "Searching: %s", path);
   }
   wrefresh(win);
 }
@@ -131,7 +135,7 @@ void menu(WINDOW *win, record *list, char *path) {
       selecting = false;
       break;
     }
-    werase(win);
+    wclear(win);
     displayMenu(win, list, n, highlighted, path, currFirstRec, page);
   }
 }
@@ -154,7 +158,6 @@ int main(int argc, char *argv[]) {
   char *path = malloc(sizeof(char) * 128);
   memset(path, 0, 128);
   record *list = malloc(sizeof(record) * 128);
-  int errCount = 0;
   menu(win, list, path);
   free(list);
   free(path);
