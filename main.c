@@ -14,6 +14,7 @@
 #define RECORDS_PER_PAGE 12
 
 #define ENTER_KEY 10
+#define ESCAPE_KEY 27
 
 typedef struct dirent dirent;
 typedef struct stat fileStat;
@@ -65,9 +66,9 @@ void displayMenu(WINDOW *win, record *list, int n, int highlighted, char *path,
   int width, height;
   int recordY = 5;
   getmaxyx(win, width, height);
+  mvwprintw(win, 1, width / 4, "F1 to search");
   if (n > 0) {
     wattron(win, A_REVERSE);
-    mvwprintw(win, 1, width / 4, "F1 to search");
     wattroff(win, A_REVERSE);
     mvwprintw(win, 3, (width / 4) * 3, "Current directory: %s", path);
     mvwprintw(win, 3, width / 4, "Page %d", page + 1);
@@ -85,13 +86,23 @@ void displayMenu(WINDOW *win, record *list, int n, int highlighted, char *path,
       }
       recordY++;
     }
-  } else {
-    mvwprintw(win, 2, width / 2, "Searching: %s", path);
   }
   wrefresh(win);
 }
 
-void menu(WINDOW *win, record *list, char *path) {
+void destroyWin(WINDOW *win) {
+  wclear(win);
+  wrefresh(win);
+  delwin(win);
+  win = NULL;
+}
+
+void fillContext(WINDOW *context, record *record) {
+  mvwprintw(context, 10, 10, "test");
+}
+
+void menu(WINDOW *win, WINDOW *context, record *list, char *path) {
+  bool contextOpen = false;
   int highlighted = 0;
   int n = searchDir(path, list);
   int currFirstRec = 0;
@@ -103,11 +114,17 @@ void menu(WINDOW *win, record *list, char *path) {
     curr = wgetch(win);
     switch (curr) {
     case KEY_F(1):
-      mvwprintw(win, 2, 2, "Searching: %-34s", "");
-      echo();
-      curs_set(1);
-      mvwgetnstr(win, 2, 13, path, 127);
-      n = searchDir(path, list);
+      bool valid = false;
+      while (!valid) {
+        mvwprintw(win, 2, 2, "Searching: %-34s", "");
+        echo();
+        curs_set(1);
+        mvwgetnstr(win, 2, 13, path, 127);
+        n = searchDir(path, list);
+        if (n > 0) {
+          valid = true;
+        }
+      }
       currFirstRec = 0;
       highlighted = 1;
       noecho();
@@ -132,19 +149,19 @@ void menu(WINDOW *win, record *list, char *path) {
       }
       break;
     case ENTER_KEY:
+      contextOpen = !contextOpen;
+      break;
+    case ESCAPE_KEY:
       selecting = false;
       break;
+    }
+    if (contextOpen) {
+      context = newwin(WIDTH, HEIGHT, 20, 20);
+      fillContext(context, &list[highlighted - 1]);
     }
     wclear(win);
     displayMenu(win, list, n, highlighted, path, currFirstRec, page);
   }
-}
-
-void destroyWin(WINDOW *win) {
-  wclear(win);
-  wrefresh(win);
-  delwin(win);
-  win = NULL;
 }
 
 int main(int argc, char *argv[]) {
@@ -152,16 +169,17 @@ int main(int argc, char *argv[]) {
   cbreak();
   noecho();
   WINDOW *win;
+  WINDOW *context;
   win = newwin(HEIGHT, WIDTH, 0, 0);
   keypad(win, TRUE);
   curs_set(0);
-  char *path = malloc(sizeof(char) * 128);
-  memset(path, 0, 128);
+  char *path = realpath(".", NULL);
   record *list = malloc(sizeof(record) * 128);
-  menu(win, list, path);
+  menu(win, context, list, path);
   free(list);
   free(path);
   destroyWin(win);
+  destroyWin(context);
   endwin();
   clear();
 }
