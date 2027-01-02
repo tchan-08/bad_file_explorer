@@ -98,11 +98,12 @@ void destroyWin(WINDOW *win) {
 }
 
 void fillContext(WINDOW *context, record *record) {
-  mvwprintw(context, 10, 10, "test");
+  box(context, '#', '=');
+  mvwprintw(context, 1, WIDTH / 2 - 1, "%s", record->name);
+  mvwprintw(context, 3, WIDTH / 4, "File Size: %zuKB", record->fileSize);
 }
 
-void menu(WINDOW *win, WINDOW *context, record *list, char *path) {
-  bool contextOpen = false;
+void menu(WINDOW *win, WINDOW *context, record *list, char *path, bool *contextOpen) {
   int highlighted = 0;
   int n = searchDir(path, list);
   int currFirstRec = 0;
@@ -149,15 +150,20 @@ void menu(WINDOW *win, WINDOW *context, record *list, char *path) {
       }
       break;
     case ENTER_KEY:
-      contextOpen = !contextOpen;
+      *contextOpen = !(*contextOpen);
       break;
     case ESCAPE_KEY:
       selecting = false;
       break;
     }
-    if (contextOpen) {
-      context = newwin(WIDTH, HEIGHT, 20, 20);
+    if (!selecting) return;
+    if (*contextOpen && context == NULL) {
+      context = newwin(HEIGHT, WIDTH, 0, WIDTH + 1);
       fillContext(context, &list[highlighted - 1]);
+      wrefresh(context);
+    } else if (!(*contextOpen) && context != NULL) {
+      destroyWin(context);
+      context = NULL;
     }
     wclear(win);
     displayMenu(win, list, n, highlighted, path, currFirstRec, page);
@@ -175,11 +181,13 @@ int main(int argc, char *argv[]) {
   curs_set(0);
   char *path = realpath(".", NULL);
   record *list = malloc(sizeof(record) * 128);
-  menu(win, context, list, path);
+  bool contextOpen = false;
+  menu(win, context, list, path, &contextOpen);
   free(list);
   free(path);
   destroyWin(win);
-  destroyWin(context);
+  if (context != NULL)
+    destroyWin(context);
   endwin();
   clear();
 }
