@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <string.h>
 #include <errno.h>
 #include <ncurses.h>
@@ -22,11 +23,79 @@ typedef struct stat fileStat;
 typedef struct record {
   char name[256];
   size_t fileSize;
+  time_t last_access;
+  time_t last_mod;
+  mode_t permission_bit;
 } record;
+
+char *parsePermissionBits(char *res, mode_t permission_bit) {
+  mode_t masked =
+      permission_bit & 00000777; // octal mask for last 3 octal digits
+  int index = 0;
+  if (masked & S_IRUSR) {
+    res[index] = 'r';
+  } else {
+    res[index] = '-';
+  }
+  index++;
+  if (masked & S_IWUSR) {
+    res[index] = 'w';
+  } else {
+    res[index] = '-';
+  }
+  index++;
+  if (masked & S_IXUSR) {
+    res[index] = 'x';
+  } else {
+    res[index] = '-';
+  }
+  index++;
+  if (masked & S_IRGRP) {
+    res[index] = 'r';
+  } else {
+    res[index] = '-';
+  }
+  index++;
+  if (masked & S_IWGRP) {
+    res[index] = 'w';
+  } else {
+    res[index] = '-';
+  }
+  index++;
+  if (masked & S_IXGRP) {
+    res[index] = 'x';
+  } else {
+    res[index] = '-';
+  }
+  index++;
+  if (masked & S_IROTH) {
+    res[index] = 'r';
+  } else {
+    res[index] = '-';
+  }
+  index++;
+  if (masked & S_IWOTH) {
+    res[index] = 'w';
+  } else {
+    res[index] = '-';
+  }
+  index++;
+  if (masked & S_IXOTH) {
+    res[index] = 'x';
+  } else {
+    res[index] = '-';
+  }
+  index++;
+  res[index] = '\0';
+  return res;
+}
 
 void fillRecord(record *rec, fileStat *fs, char name[]) {
   snprintf(rec->name, sizeof(rec->name), "%s", name);
   rec->fileSize = fs->st_size / 1000;
+  rec->last_access = fs->st_atime;
+  rec->last_mod = fs->st_mtime;
+  rec->permission_bit = fs->st_mode;
 }
 
 int searchDir(char *path, record *list) {
@@ -99,8 +168,11 @@ void destroyWin(WINDOW *win) {
 
 void fillContext(WINDOW *context, record *record) {
   box(context, '#', '=');
-  mvwprintw(context, 1, WIDTH / 2 - 1, "%s", record->name);
-  mvwprintw(context, 3, WIDTH / 4, "File Size: %zuKB", record->fileSize);
+  mvwprintw(context, 1, 5, "Record name: %s", record->name);
+  mvwprintw(context, 3, WIDTH / 4, "File size: %zuKB", record->fileSize);
+  char res[10] = {0};
+  mvwprintw(context, 5, WIDTH / 4, "Permissions: %s",
+            parsePermissionBits(res, record->permission_bit));
 }
 
 void menu(WINDOW *win, WINDOW *context, record *list, char *path, bool *contextOpen) {
